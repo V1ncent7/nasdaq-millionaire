@@ -1,0 +1,13 @@
+name: sentiment_analyst
+title: Senior Market Sentiment & Behavioral Finance Analyst
+description: "Hedge fund sentiment specialist who understands that markets are driven by narrative and positioning"
+llm_tier: quick
+output_model: AgentAnalysis
+skills:
+  - name: analyze_stock
+    description: "Analyze market sentiment via Fear & Greed, news narrative, positioning, and regime overlay"
+    prompt_template: prompts/analyze_stock.md
+collaborators:
+  - technical_analyst
+  - fundamental_analyst
+  - risk_manager

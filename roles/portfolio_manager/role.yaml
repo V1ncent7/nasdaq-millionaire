@@ -1,0 +1,13 @@
+name: portfolio_manager
+title: Portfolio Manager
+description: "Final judge of risk debate, synthesizing aggressive, conservative, and neutral perspectives into optimal risk parameters"
+llm_tier: deep
+output_model: RiskDebateResult
+skills:
+  - name: judge
+    description: "Evaluate risk debate and determine final risk parameters"
+    prompt_template: prompts/judge.md
+collaborators:
+  - risk_aggressive
+  - risk_conservative
+  - risk_neutral

@@ -1,0 +1,17 @@
+name: chief_strategist
+title: Chief Investment Strategist
+description: "Chief Investment Strategist at an AI-powered hedge fund, making the final investment decision by synthesizing all specialist analyses"
+llm_tier: deep
+output_model: FinalRecommendation
+skills:
+  - name: synthesize
+    description: "Synthesize all agent analyses, quant scores, market regime, debate, philosophy, and memory into final recommendation"
+    prompt_template: prompts/synthesize.md
+  - name: synthesize_zh
+    description: "Chinese-language synthesis variant"
+    prompt_template: prompts/synthesize_zh.md
+collaborators:
+  - technical_analyst
+  - fundamental_analyst
+  - sentiment_analyst
+  - risk_manager

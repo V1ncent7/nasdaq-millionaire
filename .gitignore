@@ -1,0 +1,74 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+*.egg
+.venv/
+venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# Environment / Secrets  — NEVER commit these
+.env
+.env.local
+.env.development
+.env.production
+.env.staging
+!.env.example
+credentials.json
+service-account.json
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Data files (may contain real trade data or PII)
+data/trading.db
+data/memory/
+data/cache/
+data/daily_signal_log.jsonl
+data/exit_signal_log.jsonl
+data/portfolio_history.parquet
+data/ml_monitor/
+data/current_positions.json
+
+# Model binaries (large artifacts — use git-lfs or a separate registry)
+models/*.pkl
+models/*.db
+models/*.h5
+models/*.pt
+models/*.onnx
+
+# Backtest / output artifacts
+out/
+
+# Logs
+logs/
+*.log
+*.out
+*.err
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Jupyter
+.ipynb_checkpoints/
+*.ipynb
+
+# Pip stray installs (e.g. `pip install =4.0.0`)
+=*
+
+# Archives
+*.zip

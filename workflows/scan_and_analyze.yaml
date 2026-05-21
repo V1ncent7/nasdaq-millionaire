@@ -1,0 +1,20 @@
+name: scan_and_analyze
+description: "Market scan followed by deep analysis of top candidates"
+
+steps:
+  - id: scan_universe
+    role: market_scanner
+    skill: scan
+    inputs:
+      universe: "variable:universe"
+      top_n: "variable:top_n"
+    outputs:
+      - scan_results
+
+  - id: analyze_candidates
+    role: pipeline
+    skill: run_batch
+    depends_on:
+      - scan_universe
+    inputs:
+      watchlist: "step:scan_universe"

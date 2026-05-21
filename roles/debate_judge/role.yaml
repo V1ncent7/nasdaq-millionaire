@@ -1,0 +1,12 @@
+name: debate_judge
+title: Debate Judge
+description: "Impartial judge evaluating bull vs bear arguments for investment decisions"
+llm_tier: quick
+output_model: DebateResult
+skills:
+  - name: judge
+    description: "Evaluate debate transcript and determine verdict"
+    prompt_template: prompts/judge.md
+collaborators:
+  - bull_researcher
+  - bear_researcher

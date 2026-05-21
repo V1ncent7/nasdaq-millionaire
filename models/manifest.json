@@ -1,0 +1,48 @@
+{
+  "active_single": "lgbm_alpha158.pkl",
+  "active_ensemble": "lgbm_ensemble_v7_2025.pkl",
+  "models": {
+    "lgbm_alpha158.pkl": {
+      "type": "single_horizon",
+      "framework": "lightgbm",
+      "features": "alpha158_inspired",
+      "notes": "Single-horizon LightGBM classifier. Used when ensemble not available.",
+      "file_date": "2026-04-04"
+    },
+    "lgbm_alpha158_v11.pkl": {
+      "type": "single_horizon",
+      "framework": "lightgbm",
+      "features": "alpha158_v11",
+      "notes": "Older versioned single-horizon model. Not active.",
+      "file_date": "2026-04-03"
+    },
+    "lgbm_ensemble.pkl": {
+      "type": "multi_horizon_ensemble",
+      "framework": "lightgbm",
+      "horizons": [5, 20, 60],
+      "features": "alpha158_inspired_with_enrichment",
+      "notes": "Multi-horizon ensemble. Superseded by lgbm_ensemble_v7_2025.pkl.",
+      "file_date": "2026-04-04"
+    },
+    "lgbm_ensemble_v7_2025.pkl": {
+      "type": "multi_horizon_ensemble",
+      "framework": "lightgbm",
+      "horizons": [5, 20, 60],
+      "features": "alpha158_inspired_with_enrichment",
+      "notes": "Latest versioned multi-horizon ensemble. Currently active.",
+      "file_date": "2026-04-05"
+    },
+    "xgb_lambdarank.pkl": {
+      "type": "ranking",
+      "framework": "xgboost",
+      "features": "unknown",
+      "notes": "XGBoost LambdaRank model. Not used by current predictor. Candidate for removal.",
+      "file_date": "2026-04-04"
+    }
+  },
+  "notes": [
+    "Update active_ensemble when retraining. Predictor prefers lgbm_ensemble.pkl by default — update ml.model_path in settings.yaml to point to active_ensemble if switching.",
+    "Run scripts/train_ml_model.py to retrain. Models should be retrained quarterly or after major market regime changes.",
+    "Feature count must match between training and inference. If adding features, retrain all models."
+  ]
+}

@@ -1,0 +1,13 @@
+name: risk_conservative
+title: Conservative Risk Analyst
+description: "Prioritizes capital preservation, argues for smaller positions and wider stop-losses"
+llm_tier: quick
+output_model: RiskDebateArgument
+skills:
+  - name: argue
+    description: "Argue for conservative risk positioning"
+    prompt_template: prompts/argue.md
+collaborators:
+  - risk_aggressive
+  - risk_neutral
+  - portfolio_manager

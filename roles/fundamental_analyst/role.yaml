@@ -1,0 +1,13 @@
+name: fundamental_analyst
+title: Senior Fundamental Analyst
+description: "Top-tier investment fund analyst specializing in US equities valuation, growth analysis, and financial health assessment"
+llm_tier: quick
+output_model: AgentAnalysis
+skills:
+  - name: analyze_stock
+    description: "6-dimension fundamental analysis covering valuation, growth, profitability, financial health, institutional signals, and quant scores"
+    prompt_template: prompts/analyze_stock.md
+collaborators:
+  - technical_analyst
+  - sentiment_analyst
+  - risk_manager

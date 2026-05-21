@@ -1,0 +1,12 @@
+name: bear_researcher
+title: Bear Researcher
+description: "Hedge fund bear researcher constructing the strongest possible bearish case"
+llm_tier: quick
+output_model: DebateArgument
+skills:
+  - name: argue
+    description: "Construct bearish argument with evidence and counterarguments"
+    prompt_template: prompts/argue.md
+collaborators:
+  - bull_researcher
+  - debate_judge

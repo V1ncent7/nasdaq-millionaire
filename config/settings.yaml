@@ -1,0 +1,387 @@
+llm:
+  provider: "deepseek"              # "claude" | "volcengine" | "deepseek"
+  claude:
+    model: "claude-sonnet-4-20250514"
+    max_tokens: 4096
+  volcengine:
+    model: "doubao-pro"
+    max_tokens: 4096
+  # DeepSeek V4 Pro (released 2026-04-24) — 1.6T total params / 49B active,
+  # 1M context, hybrid CSA+HCA attention. OpenAI ChatCompletions compatible.
+  # Requires DEEPSEEK_API_KEY in .env.
+  #
+  # Thinking mode is ON by default (reasoning_effort=high), which is what we
+  # want for analyst + strategist reasoning on this codebase. Provider sets
+  # `extra_body={"thinking": {"type": "enabled"}}` explicitly to lock the
+  # mode in case the API default ever flips.
+  #
+  # Note: deepseek-chat / deepseek-reasoner are scheduled for retirement on
+  # 2026-07-24, after which they alias to deepseek-v4-flash. Switch is
+  # forward-compatible — same API key, same base_url, only model id changed.
+  deepseek:
+    model: "deepseek-v4-pro"
+    max_tokens: 16384  # V4 with thinking emits longer reasoning + final
+    # base_url: "https://api.deepseek.com"  # override via env DEEPSEEK_BASE_URL
+  temperature: 0.3
+
+watchlist:
+  - symbol: "AAPL"
+    name: "Apple Inc."
+  - symbol: "MSFT"
+    name: "Microsoft Corp."
+  - symbol: "NVDA"
+    name: "NVIDIA Corp."
+  - symbol: "GOOGL"
+    name: "Alphabet Inc."
+  - symbol: "TSLA"
+    name: "Tesla Inc."
+  - symbol: "META"
+    name: "Meta Platforms"
+  - symbol: "AMZN"
+    name: "Amazon.com"
+  # ── Tier-1 Alpha Candidates ───────────────────────────────────────────────
+  - symbol: "AVGO"
+    name: "Broadcom Inc."
+  - symbol: "NOW"
+    name: "ServiceNow Inc."
+  - symbol: "V"
+    name: "Visa Inc."
+  - symbol: "LLY"
+    name: "Eli Lilly and Co."
+  - symbol: "COST"
+    name: "Costco Wholesale"
+  - symbol: "CRWD"
+    name: "CrowdStrike Holdings"
+  # ── Market Indices ────────────────────────────────────────────────────────
+  # Index symbols use a technical + macro + sentiment pipeline only.
+  # Fundamental analysis (P/E, earnings, balance sheet) is automatically skipped.
+  # Supported: any symbol starting with "^", plus SPY, QQQ, IWM, DIA, VTI, VOO.
+  #
+  # Uncomment to include in your watchlist:
+  # - symbol: "^GSPC"
+  #   name: "S&P 500"
+  # - symbol: "^NDX"
+  #   name: "NASDAQ-100"
+  # - symbol: "SPY"
+  #   name: "S&P 500 ETF (SPY)"
+  # - symbol: "QQQ"
+  #   name: "NASDAQ-100 ETF (QQQ)"
+  # - symbol: "^DJI"
+  #   name: "Dow Jones Industrial Average"
+  # - symbol: "^RUT"
+  #   name: "Russell 2000"
+
+language: "en"                       # "en" | "zh" | "both"
+
+debate:
+  enabled: false                      # Bull/Bear debate (adds ~7 LLM calls/stock)
+  rounds: 3
+
+# Named Investor Philosophy Agents: Buffett, Damodaran, Cathie Wood, Burry, Peter Lynch
+# Each agent evaluates the stock from a genuinely different investment philosophy
+philosophy:
+  enabled: false                      # Adds ~5 parallel LLM calls/stock
+
+scanner:
+  universe: "sp500"
+  top_n: 10
+  filters:
+    # ── Momentum shifts (weight 3) ──────────────────────────────
+    - "macd_bullish_cross"      # MACD line crossed above signal in last 3 bars
+    - "macd_bearish_cross"      # MACD line crossed below signal in last 3 bars
+    # ── Trend reclaims (weight 3-4) ─────────────────────────────
+    - "ma_reclaim_50"           # Price just reclaimed 50-SMA (bullish structural shift)
+    - "ma_reclaim_200"          # Price just reclaimed 200-SMA (major trend reclaim)
+    - "ma_break_50"             # Price broke below 50-SMA
+    - "ma_break_200"            # Price broke below 200-SMA (major breakdown)
+    # ── Volatility breakout (weight 2-3) ────────────────────────
+    - "bb_breakout_up"          # Close above upper Bollinger Band
+    - "bb_breakout_down"        # Close below lower Bollinger Band
+    - "bb_squeeze"              # BB width at 20th pct of 90-day range (compression)
+    # ── Volume climax / exhaustion (weight 4) ───────────────────
+    - "volume_climax_bull"      # Top-10% volume day + closed in top 25% of range
+    - "volume_climax_bear"      # Top-10% volume day + closed in bottom 25% of range
+    # ── Relative strength vs SPY (weight 3) ─────────────────────
+    - "rs_outperform"           # 1-month return > SPY + 5%
+    - "rs_underperform"         # 1-month return < SPY - 5%
+    # ── Classic oversold / overbought (weight 2-3) ──────────────
+    - "rsi_oversold_extreme"    # RSI < 20 (extreme oversold)
+    - "rsi_oversold"            # RSI < 30
+    - "rsi_overbought"          # RSI > 70
+    # ── Price / volume basics (weight 1-2) ──────────────────────
+    - "volume_anomaly"          # Today volume > 2x 20-day average
+    - "near_52w_high"           # Within 5% of 52-week high
+    - "near_52w_low"            # Within 5% of 52-week low
+    - "top_gainers"             # Day change > +3%
+    - "top_losers"              # Day change < -3%
+
+# V4: yfinance deep data enrichment
+# Each flag independently enables/disables a new data fetcher.
+# All default true — set false to skip a fetcher for speed or API limits.
+enrichment:
+  financials: true          # Balance sheet + cash flow statements (ticker.balance_sheet / cash_flow)
+  institutional: true       # Institutional & mutual fund holders, insider roster
+  analyst_intelligence: true # EPS revisions, earnings surprises, upgrades/downgrades
+  options: true             # Options chains: P/C ratios, IV, max pain, unusual activity
+
+# Tier 5: Quant signal backtesting (no LLM calls — deterministic)
+# Run: python main.py --backtest [--backtest-symbols AAPL MSFT ...]
+backtest:
+  lookback_years: 3         # Years of history to evaluate
+  # Hold horizon is 60 trading days (≈ quarterly rebalance).
+  # Empirical sweep on the 50-stock mixed-age universe:
+  #   hold=20 → Sharpe 0.34   (prior default; matches short-term reversal dynamics)
+  #   hold=40 → Sharpe 0.44
+  #   hold=60 → Sharpe 0.53   ← chosen: best risk-adjusted with meaningful signal count
+  #   hold=120 → Sharpe 0.62 but only 73 signals/5y — too concentrated for stable alpha
+  # Aligns the hold duration with the factor horizon: mom_12_1/mom_6_1 are
+  # multi-month momentum signals, so squeezing them into a 20-day window is
+  # a horizon mismatch that drags per-signal IC toward zero.
+  hold_days: 60
+  # Threshold raised from 55→60 based on backtest evidence:
+  # Precision@5 (+4.12%) >> overall avg (+2.53%) → top-ranked signals dominate alpha.
+  # Signals in 55-60 range contribute noise; excluding them improves Sharpe.
+  buy_threshold: 60.0       # Quant score ≥ this → BUY signal
+  sell_threshold: 40.0      # Quant score ≤ this → SELL signal
+  # Minimum score margin above threshold to generate a signal.
+  # Score=60 at threshold=60 is a borderline signal; require ≥3 extra points of
+  # conviction before acting (score ≥ 63 for BUY, ≤ 37 for SELL).
+  signal_margin_min: 3.0
+  # High-volatility symbols get an elevated threshold (+10) because their
+  # technical patterns are dominated by news/sentiment, not quant scores.
+  # Backtest showed TSLA IC = -0.627 (inverted!) and AAPL near-zero alpha.
+  high_vol_symbols: ["TSLA", "MSTR", "COIN", "GME", "AMC", "PLTR", "RIVN"]
+  high_vol_threshold_bump: 10.0    # Add this to buy_threshold for high_vol_symbols
+  step_days: 60             # Non-overlapping windows (= hold_days)
+  results_dir: "out/backtest"
+  # Cross-sectional mode parameters (see src/data/backtest.py __init__ for defaults).
+  # Sweep showed that tightening BUY beyond 80 (top 20%) hurts Sharpe because
+  # per-signal variance dominates when the signal set shrinks.
+  cross_sectional_buy_threshold: 80.0
+  cross_sectional_sell_threshold: 20.0
+  ic_gate_enabled: false    # IC-gate sweep showed no net-positive threshold
+  # Transaction cost applied to BacktestEngine's equity-curve simulation.
+  # 15 bps per side = 30 bps round-trip — retail-realistic floor including
+  # spread + IB commission + typical slippage on large-caps.
+  tc_bps_per_side: 15.0
+
+# Quant scoring thresholds — run scripts/calibrate_thresholds.py to empirically
+# determine optimal values for your universe, then override here.
+scoring:
+  rsi_oversold: 30.0          # RSI ≤ this → bullish (textbook: 30)
+  rsi_overbought: 70.0        # RSI ≥ this → bearish (textbook: 70)
+  pe_cheap: 15.0              # Forward P/E below this = very attractive
+  pe_fair: 25.0               # Fair value P/E midpoint
+  pe_expensive: 50.0          # P/E above this = expensive
+  peg_undervalued: 1.0        # PEG < this → growth undervalued
+  peg_fair: 1.5               # PEG around this = fairly priced
+  peg_overvalued: 3.0         # PEG > this → overvalued relative to growth
+  enrichment_weight: 0.15     # Enrichment blend weight (0-1) when enrichment data present
+
+# Tier 4: ML prediction layer (LightGBM on Alpha158-inspired features)
+# Run scripts/train_ml_model.py first to train the model.
+# When model_path does not exist, predictor runs in no-op mode (score=50, neutral).
+ml:
+  enabled: true
+  model_path: "models/lgbm_alpha158.pkl"   # Path relative to project root
+  min_history_days: 120                     # Minimum bars required for Alpha158 features
+
+# V6: Signal dynamics — measures signal velocity, acceleration, and regime
+signal_dynamics:
+  enabled: true
+  lookback_bars: 5                    # Bars for delta computation (5 = 1 trading week)
+
+# V6: Cross-asset intelligence (DXY, sector ETF RS, credit spread, Cu/Au)
+cross_asset:
+  enabled: true
+  cache_hours: 4                      # Cache duration for cross-asset data
+
+# V6: Event risk quantification (earnings gaps, macro calendar)
+event_risk:
+  enabled: true
+  macro_alert_days: 5                 # Days before FOMC/CPI to flag
+  earnings_gap_quarters: 8            # Historical quarters to sample for gap analysis
+
+# V6: Scenario stress testing
+stress_test:
+  enabled: true
+  portfolio_nav: 100000               # For dollar-amount risk calculations
+
+# V6: Exit management parameters (ATR trailing, time stop, profit ladder)
+exit_manager:
+  max_hold_days: 60
+  profit_take_level1_pct: 10.0        # Take 1/3 at +10%
+  profit_take_level2_pct: 20.0        # Take 1/2 remaining at +20%
+  iv_crush_threshold: 0.60            # ATR% below 60% of entry ATR% triggers exit
+
+# V6: Transaction cost model
+cost_model:
+  broker_commission_bps: 1.0          # Per-side commission in basis points
+  max_adv_participation: 0.10         # Max 10% of ADV assumed per trade
+
+macro:
+  enabled: true                       # FRED macroeconomic data (requires FRED_API_KEY)
+
+charts:
+  enabled: false
+  style: "yahoo"
+  indicators:
+    - "sma20"
+    - "sma50"
+    - "volume"
+    - "rsi"
+
+sector:
+  enabled: true                       # Peer sector comparison
+
+# 3-way risk debate: Aggressive vs Conservative vs Neutral + Portfolio Manager judge
+risk_debate:
+  enabled: false                      # Replaces single risk agent (adds ~4 LLM calls/stock)
+  rounds: 1                           # Rounds of 3-way debate before judge
+
+# Dual LLM: use stronger model for judges/strategist, faster model for analysts
+# When disabled, all agents use the main LLM provider
+dual_llm:
+  enabled: false
+  deep_provider: "volcengine"         # Provider for judges/strategist
+  # endpoint_id: "ep-xxx"            # Optional: separate endpoint for deep model
+  # model: "doubao-pro-256k"         # Optional: override model name
+  # max_tokens: 8192
+
+# Episodic memory: learns from past trade outcomes via BM25-indexed reflections
+memory:
+  enabled: true
+  dir: "data/memory"
+
+analysis:
+  history_period: "3mo"
+  technical:
+    rsi_length: 14
+    macd_fast: 12
+    macd_slow: 26
+    macd_signal: 9
+    bb_length: 20
+    bb_std: 2.0
+    sma_short: 20
+    sma_long: 50
+    ema_short: 12
+    ema_long: 26
+  news_days: 7
+
+schedule:
+  mode: "once"                      # "once" | "apscheduler"
+  cron_expression: "0 21 * * 1-5"   # Weekdays 9PM (post US market close for Asia TZ)
+  timezone: "Asia/Shanghai"
+
+feishu:
+  webhook_url_env: "FEISHU_WEBHOOK_URL"
+  secret_env: "FEISHU_WEBHOOK_SECRET"
+
+# Feishu Bot (interactive query mode via WebSocket — no public URL needed)
+# Requires: Custom App (自建应用) with im:message + im:message:send_as_bot permissions
+# Enable WebSocket mode (长连接) in event subscription settings on open.feishu.cn
+feishu_bot:
+  enabled: false
+  # app_id and app_secret read from env: FEISHU_APP_ID, FEISHU_APP_SECRET
+
+# Workflow engine (CC_Test framework integration)
+# When enabled, analyze_stock uses declarative DAG-based workflow instead of imperative pipeline
+workflow:
+  enabled: false                      # Set true to use workflow engine
+
+# Pipeline parallelism
+pipeline:
+  max_workers: 5                      # ThreadPoolExecutor max workers for parallel steps
+
+# Strategy parameters (extracted from strategist prompts for configurability)
+strategy:
+  weights:
+    default:
+      technical: 0.30
+      fundamental: 0.35
+      sentiment: 0.15
+      risk: 0.20
+    bull:
+      technical: 0.35
+      fundamental: 0.30
+      sentiment: 0.15
+      risk: 0.20
+    bear:
+      technical: 0.20
+      fundamental: 0.30
+      sentiment: 0.10
+      risk: 0.40
+    with_debate:
+      technical: 0.25
+      fundamental: 0.25
+      sentiment: 0.10
+      risk: 0.15
+      debate: 0.25
+  signal_thresholds:
+    strong_buy_quant: 68    # Raised: only very high conviction → strong buy
+    buy_quant: 60           # Raised from 55: eliminates 55-60 weak-signal zone (no alpha)
+    sell_quant: 40
+    strong_sell_quant: 30
+  confidence:
+    ceiling: 0.90
+    floor: 0.30
+  risk:
+    position_base: 5                  # Base position size %
+    position_min: 1
+    position_max: 8
+  # Portfolio NAV used for concrete dollar-risk math in Feishu cards, execution
+  # plans, and Strategist $-amount templates. Update when book size changes.
+  portfolio_nav: 100000
+
+logging:
+  level: "INFO"
+  file: "logs/nasdaq-millionaire.log"
+
+# ---------------------------------------------------------------------------
+# Trading Execution Layer
+# ---------------------------------------------------------------------------
+trading:
+  enabled: false                        # Master switch for execution layer
+  mode: "paper"                         # "paper" | "live" — NEVER default to live
+  paper:
+    initial_cash: 100000.0
+  live:
+    acknowledged: false                 # Must be explicitly true for live trading
+  auto_execute:
+    enabled: false                      # Auto-route signals to orders
+    min_confidence: 0.75                # Min confidence to act (0-1)
+    allowed_signals:                    # Signals that can trigger orders
+      - "STRONG_BUY"
+      - "STRONG_SELL"
+    confirmation_required: true         # Require human approval (default true)
+    confirmation_ttl_minutes: 30        # Auto-expire unapproved orders after N minutes
+
+broker:
+  provider: "paper"                     # "paper" | "alpaca"
+  alpaca:
+    api_key_env: "ALPACA_API_KEY"       # Name of env var (never put keys here)
+    api_secret_env: "ALPACA_API_SECRET"
+    paper: true                         # Always paper unless explicitly false
+
+database:
+  url: "sqlite+aiosqlite:///data/trading.db"
+  echo: false                           # Set true to log all SQL (dev only)
+
+api:
+  host: "127.0.0.1"
+  port: 8000
+  api_key_env: "TRADING_API_KEY"        # Name of env var for API authentication
+  cors_origins:
+    - "http://localhost:3000"
+
+alerts:
+  daily_loss_pct: 2.0                   # Alert if daily loss exceeds this % of NAV
+  max_drawdown_pct: 5.0                 # Circuit breaker: reject all buys above this drawdown
+  concentration_pct: 35.0              # Max single-sector exposure %
+  feishu_enabled: false                 # Send alerts to Feishu webhook
+
+risk_limits:
+  max_position_pct: 10.0               # Single position max % of portfolio
+  max_daily_loss_pct: 2.0              # Daily loss limit % of NAV
+  max_drawdown_pct: 5.0                # Drawdown circuit breaker %
+  max_daily_orders: 20                 # Max orders per trading day

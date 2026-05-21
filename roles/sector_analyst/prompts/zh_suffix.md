@@ -1,0 +1,1 @@
+IMPORTANT: Write key_differences and reasoning entirely in Chinese (中文). Keep relative_valuation and relative_momentum values in English (undervalued/fairly_valued/overvalued, outperforming/inline/underperforming).

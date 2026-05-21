@@ -1,0 +1,36 @@
+{
+  "description": "Universe the daily scanner evaluates. Edit freely.",
+  "symbols": [
+    "VOO", "QQQ", "VTI", "IWM", "DIA", "EFA", "VWO", "VEA",
+    "XLK", "XLV", "XLI", "XLE", "XLF", "XLY", "XLP", "XLU", "XLRE", "XLB", "XLC",
+    "AAPL", "MSFT", "GOOGL", "META", "NVDA", "AMZN", "AVGO", "TSLA", "BRK-B",
+    "JPM", "V", "MA", "LLY", "UNH", "HD", "COST",
+    "KWEB", "FXI", "EEM", "VGK", "VPL",
+    "TLT", "IEF", "SHY", "AGG", "BND",
+    "GLD", "SLV", "USO"
+  ],
+  "exposure_groups": {
+    "US_LARGE_BLEND": ["VOO", "VTI", "SPY", "IVV", "DIA"],
+    "US_TECH_BROAD": ["QQQ", "XLK", "VGT"],
+    "US_SMALL": ["IWM", "VB"],
+    "INTL_DEV": ["EFA", "VEA", "VGK", "VPL"],
+    "INTL_EM": ["VWO", "EEM", "FXI", "KWEB"],
+    "SECTOR_TECH": ["XLK", "VGT"],
+    "SECTOR_HEALTH": ["XLV"],
+    "SECTOR_FIN": ["XLF"],
+    "SECTOR_INDUSTRIAL": ["XLI"],
+    "SECTOR_ENERGY": ["XLE"],
+    "SECTOR_STAPLES": ["XLP"],
+    "SECTOR_DISCRET": ["XLY"],
+    "SECTOR_UTIL": ["XLU"],
+    "SECTOR_REIT": ["XLRE"],
+    "SECTOR_MATERIALS": ["XLB"],
+    "SECTOR_COMMS": ["XLC"],
+    "MEGA_TECH_SINGLE": ["AAPL", "MSFT", "GOOGL", "META", "NVDA", "AMZN", "AVGO", "TSLA"],
+    "BONDS_LONG": ["TLT", "IEF"],
+    "BONDS_SHORT": ["SHY", "BIL"],
+    "BONDS_AGG": ["AGG", "BND"],
+    "CHINA_TECH": ["KWEB", "FXI"],
+    "COMMODITIES": ["GLD", "SLV", "USO"]
+  }
+}

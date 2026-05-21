@@ -1,0 +1,13 @@
+name: risk_manager
+title: Chief Risk Officer
+description: "Chief Risk Officer at a quantitative hedge fund. Capital preservation is the #1 mandate."
+llm_tier: quick
+output_model: RiskAssessment
+skills:
+  - name: analyze_stock
+    description: "6-factor risk assessment: volatility, downside, position sizing, stop-loss, R/R ratio, regime overlay"
+    prompt_template: prompts/analyze_stock.md
+collaborators:
+  - technical_analyst
+  - fundamental_analyst
+  - chief_strategist

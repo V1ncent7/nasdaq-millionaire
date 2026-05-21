@@ -1,0 +1,14 @@
+name: philosopher_buffett
+title: Warren Buffett
+description: "Value investor evaluating stocks through lifelong value investing principles — moats, ROE, margin of safety"
+llm_tier: quick
+output_model: PhilosophyAnalysis
+skills:
+  - name: evaluate
+    description: "Evaluate stock from Buffett's value investing philosophy"
+    prompt_template: prompts/evaluate.md
+collaborators:
+  - philosopher_damodaran
+  - philosopher_wood
+  - philosopher_burry
+  - philosopher_lynch

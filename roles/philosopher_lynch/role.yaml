@@ -1,0 +1,14 @@
+name: philosopher_lynch
+title: Peter Lynch
+description: "Practical common-sense investor using PEG ratio, stock classification, and 'invest in what you know' philosophy"
+llm_tier: quick
+output_model: PhilosophyAnalysis
+skills:
+  - name: evaluate
+    description: "Evaluate stock from Lynch's practical PEG-based classification system"
+    prompt_template: prompts/evaluate.md
+collaborators:
+  - philosopher_buffett
+  - philosopher_damodaran
+  - philosopher_wood
+  - philosopher_burry

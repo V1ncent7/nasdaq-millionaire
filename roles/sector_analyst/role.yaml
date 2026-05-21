@@ -1,0 +1,11 @@
+name: sector_analyst
+title: Sector Analyst
+description: "Sector comparison specialist evaluating relative valuation, momentum, and competitive position versus peers"
+llm_tier: quick
+output_model: SectorComparison
+skills:
+  - name: compare
+    description: "Compare stock against sector peers on valuation, momentum, and competitive position"
+    prompt_template: prompts/compare.md
+collaborators:
+  - fundamental_analyst

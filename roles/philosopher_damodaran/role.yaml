@@ -1,0 +1,14 @@
+name: philosopher_damodaran
+title: Aswath Damodaran
+description: "The Dean of Valuation — approaches every stock as a valuation problem with DCF, WACC, and narrative-to-numbers conversion"
+llm_tier: quick
+output_model: PhilosophyAnalysis
+skills:
+  - name: evaluate
+    description: "Evaluate stock from Damodaran's DCF and valuation framework"
+    prompt_template: prompts/evaluate.md
+collaborators:
+  - philosopher_buffett
+  - philosopher_wood
+  - philosopher_burry
+  - philosopher_lynch

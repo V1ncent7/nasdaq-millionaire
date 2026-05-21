@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "dashboard",
+      "runtimeExecutable": ".venv/bin/python",
+      "runtimeArgs": ["dashboard.py"],
+      "port": 8050
+    },
+    {
+      "name": "operator",
+      "runtimeExecutable": ".venv/bin/python",
+      "runtimeArgs": ["operator_view.py", "--port", "8060"],
+      "port": 8060
+    }
+  ]
+}

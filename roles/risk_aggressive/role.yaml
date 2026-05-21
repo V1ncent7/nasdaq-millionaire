@@ -1,0 +1,13 @@
+name: risk_aggressive
+title: Aggressive Risk Analyst
+description: "Champions high-risk/high-reward opportunities, argues for larger positions and higher risk tolerance"
+llm_tier: quick
+output_model: RiskDebateArgument
+skills:
+  - name: argue
+    description: "Argue for aggressive risk positioning"
+    prompt_template: prompts/argue.md
+collaborators:
+  - risk_conservative
+  - risk_neutral
+  - portfolio_manager

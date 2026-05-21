@@ -1,0 +1,111 @@
+name: stock_analysis
+description: "Full stock analysis pipeline with optional debate, philosophy, and sector layers"
+
+steps:
+  # === Data Collection Layer ===
+  - id: fetch_data
+    role: data_fetcher
+    skill: fetch_all
+    inputs:
+      symbol: "variable:symbol"
+      company_name: "variable:company_name"
+    outputs:
+      - bundle
+
+  - id: market_regime
+    role: regime_detector
+    skill: detect
+    outputs:
+      - regime
+
+  # === Scoring Layer (depends on data) ===
+  - id: quant_score
+    role: quant_calculator
+    skill: compute
+    depends_on:
+      - fetch_data
+
+  - id: memory_recall
+    role: episodic_memory
+    skill: recall
+    depends_on:
+      - fetch_data
+    condition: "config.memory.enabled"
+
+  # === Parallel Analyst Layer ===
+  - id: technical_analysis
+    role: technical_analyst
+    skill: analyze_stock
+    depends_on:
+      - fetch_data
+      - quant_score
+      - market_regime
+
+  - id: fundamental_analysis
+    role: fundamental_analyst
+    skill: analyze_stock
+    depends_on:
+      - fetch_data
+      - quant_score
+      - market_regime
+
+  - id: sentiment_analysis
+    role: sentiment_analyst
+    skill: analyze_stock
+    depends_on:
+      - fetch_data
+      - quant_score
+      - market_regime
+
+  # === Optional Enrichment Layer ===
+  - id: bull_bear_debate
+    role: debate_manager
+    skill: debate
+    depends_on:
+      - technical_analysis
+      - fundamental_analysis
+      - sentiment_analysis
+    condition: "config.debate.enabled"
+
+  - id: philosophy_debate
+    role: philosophy_manager
+    skill: debate
+    depends_on:
+      - fetch_data
+      - quant_score
+      - market_regime
+    condition: "config.philosophy.enabled"
+
+  - id: sector_comparison
+    role: sector_analyst
+    skill: compare
+    depends_on:
+      - fetch_data
+    condition: "config.sector.enabled"
+
+  # === Risk Layer ===
+  - id: risk_assessment
+    role: risk_manager
+    skill: assess
+    depends_on:
+      - fetch_data
+      - technical_analysis
+      - fundamental_analysis
+      - sentiment_analysis
+      - market_regime
+
+  # === Final Synthesis ===
+  - id: synthesize
+    role: chief_strategist
+    skill: synthesize
+    llm_tier: deep
+    depends_on:
+      - technical_analysis
+      - fundamental_analysis
+      - sentiment_analysis
+      - risk_assessment
+    optional_depends:
+      - bull_bear_debate
+      - philosophy_debate
+      - sector_comparison
+      - memory_recall

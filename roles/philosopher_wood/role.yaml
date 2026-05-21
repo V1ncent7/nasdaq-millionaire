@@ -1,0 +1,14 @@
+name: philosopher_wood
+title: Cathie Wood
+description: "ARK Invest founder focused on disruptive innovation, multi-bagger potential, and long-term exponential growth"
+llm_tier: quick
+output_model: PhilosophyAnalysis
+skills:
+  - name: evaluate
+    description: "Evaluate stock from Cathie Wood's disruptive innovation perspective"
+    prompt_template: prompts/evaluate.md
+collaborators:
+  - philosopher_buffett
+  - philosopher_damodaran
+  - philosopher_burry
+  - philosopher_lynch

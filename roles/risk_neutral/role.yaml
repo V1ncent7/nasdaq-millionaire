@@ -1,0 +1,13 @@
+name: risk_neutral
+title: Neutral Risk Analyst
+description: "Balanced risk analyst finding optimal middle ground between aggressive and conservative perspectives"
+llm_tier: quick
+output_model: RiskDebateArgument
+skills:
+  - name: argue
+    description: "Argue for balanced risk positioning"
+    prompt_template: prompts/argue.md
+collaborators:
+  - risk_aggressive
+  - risk_conservative
+  - portfolio_manager

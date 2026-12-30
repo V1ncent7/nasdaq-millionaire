@@ -155,7 +155,7 @@ def run_backtest(config: dict, symbols: list[str], mode: str = "ml") -> None:
 
     Modes:
       ml (default):  Production walk-forward LightGBM backtest using
-                     scripts/backtest_ml.py — proper CPCV, feature pruning,
+                     scripts/backtest_ml.py — rolling or expanding windows,
                      transaction costs, quintile analysis. This is the real system.
       heuristic:    Walk-forward threshold calibration on quant scores
                      (scripts/walk_forward.py).
@@ -180,7 +180,7 @@ def _run_backtest_ml(config: dict, symbols: list[str]) -> None:
 
     from scripts.backtest_ml import (
         run_walk_forward, print_summary,
-        download_history, download_fundamentals, download_analyst_snapshot,
+        download_history, download_fundamentals,
     )
     from scripts.train_ml_model import FALLBACK_UNIVERSE, SECTOR_MAP, HOLD_DAYS, DEAD_BAND
     from src.data.alpha_features import precompute_vix_daily
@@ -208,9 +208,6 @@ def _run_backtest_ml(config: dict, symbols: list[str]) -> None:
 
     logger.info("Downloading fundamentals...")
     fundamentals = download_fundamentals(list(history.keys()))
-
-    logger.info("Downloading analyst data...")
-    analyst_data = download_analyst_snapshot(list(history.keys()))
 
     # SPY and VIX
     spy_df = None
@@ -242,7 +239,7 @@ def _run_backtest_ml(config: dict, symbols: list[str]) -> None:
     results_df = run_walk_forward(
         history=history,
         fundamentals=fundamentals,
-        analyst_data=analyst_data,
+        analyst_data=None,  # current snapshots have no historical availability time
         vix_daily=vix_daily,
         spy_df=spy_df,
         train_days=int(train_years * 252),

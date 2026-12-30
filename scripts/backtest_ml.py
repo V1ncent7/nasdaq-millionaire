@@ -28,7 +28,6 @@ sys.path.insert(0, str(PROJECT_ROOT))
 from scripts.train_ml_model import (
     download_history,
     download_fundamentals,
-    download_analyst_snapshot,
     build_training_dataset,
     train_model,
     FALLBACK_UNIVERSE,
@@ -85,7 +84,7 @@ def simulate_long_only(
 def run_walk_forward(
     history: dict[str, pd.DataFrame],
     fundamentals: dict,
-    analyst_data: dict,
+    analyst_data: dict | None,
     vix_daily: pd.DataFrame | None,
     spy_df: pd.DataFrame | None,
     train_days: int,
@@ -105,6 +104,13 @@ def run_walk_forward(
       4. Simulate top-N long portfolio
       5. Record IC, returns, and regime metrics
     """
+    if min(train_days, test_days, step_days, hold_days) <= 0:
+        raise ValueError("Window sizes, step and hold_days must be positive")
+    # Keep the legacy argument for existing callers. A current snapshot cannot
+    # be replayed until we have dated, as-of records for both fit and prediction.
+    if analyst_data:
+        logger.warning("Ignoring undated analyst snapshots in historical backtests")
+
     # Find date range from history
     all_dates = sorted(set(
         d.strftime("%Y-%m-%d")
@@ -116,17 +122,12 @@ def run_walk_forward(
         return pd.DataFrame()
 
     results = []
-    window_start = 0
-    expanding_train_end = train_days  # grows in expanding mode
     prev_holdings: set[str] = set()
 
-    while True:
-        train_end_idx = expanding_train_end if expanding else (window_start + train_days)
+    # Advance the prediction boundary even if training or prediction is skipped.
+    for train_end_idx in range(train_days, len(all_dates) - test_days + 1, step_days):
+        window_start = 0 if expanding else train_end_idx - train_days
         test_end_idx = train_end_idx + test_days
-
-        if test_end_idx > len(all_dates):
-            break
-
         train_start_date = all_dates[window_start]
         train_end_date = all_dates[train_end_idx - 1]
         test_start_date = all_dates[train_end_idx]
@@ -150,25 +151,20 @@ def run_walk_forward(
             logger.info(f"Using pre-trained model: {eval_model_path}")
             n_train_samples = 0  # pre-trained, no per-window training
         else:
-            # Slice history to training period
-            train_history = {
-                sym: df[df.index.strftime("%Y-%m-%d") <= train_end_date]
-                for sym, df in history.items()
-                if len(df[df.index.strftime("%Y-%m-%d") <= train_end_date]) > 120
-            }
+            def training_slice(frame):
+                days = frame.index.strftime("%Y-%m-%d")
+                return frame[(days >= train_start_date) & (days <= train_end_date)]
 
+            train_history = {}
+            for sym, frame in history.items():
+                sliced = training_slice(frame)
+                if len(sliced) > 120:
+                    train_history[sym] = sliced
             if not train_history:
-                window_start += step_days
                 continue
 
-            # Slice SPY / VIX to training period
-            train_vix = None
-            if vix_daily is not None:
-                train_vix = vix_daily[vix_daily.index.strftime("%Y-%m-%d") <= train_end_date]
-
-            train_spy = None
-            if spy_df is not None:
-                train_spy = spy_df[spy_df.index.strftime("%Y-%m-%d") <= train_end_date]
+            train_vix = training_slice(vix_daily) if vix_daily is not None else None
+            train_spy = training_slice(spy_df) if spy_df is not None else None
 
             try:
                 X, y, dates = build_training_dataset(
@@ -176,7 +172,7 @@ def run_walk_forward(
                     spy_df=train_spy,
                     fundamentals=fundamentals,
                     vix_daily=train_vix,
-                    analyst_data=analyst_data,
+                    analyst_data=None,
                     hold_days=hold_days,
                     step_days=max(5, hold_days // 2),
                     dead_band=DEAD_BAND,
@@ -186,12 +182,10 @@ def run_walk_forward(
                 )
             except Exception as e:
                 logger.warning(f"Dataset build failed: {e}")
-                window_start += step_days
                 continue
 
             if len(X) < 200:
                 logger.info(f"Skipping window — only {len(X)} training samples")
-                window_start += step_days
                 continue
             n_train_samples = len(X)
 
@@ -207,7 +201,6 @@ def run_walk_forward(
                 )
             except Exception as e:
                 logger.warning(f"Training failed: {e}")
-                window_start += step_days
                 continue
 
         model = payload["model"]
@@ -277,10 +270,6 @@ def run_walk_forward(
             fund_ctx = get_fund_features_for_date(fund_daily, pred_date)
             feats.update(fund_ctx)
 
-            # ANLST_* features
-            if analyst_data and sym in analyst_data:
-                feats.update(analyst_data[sym])
-
             # Recompute interaction terms with all base features populated
             feats["IX_RSI_x_ATR"]      = feats.get("RSI14", 0) * feats.get("ATR_PCT", 0)
             feats["IX_MOM_x_VOL"]      = feats.get("MOM_12_1", 0) * feats.get("STD_60", 0)
@@ -343,7 +332,6 @@ def run_walk_forward(
                 preds_by_sym[s] = float(r)
 
         if len(preds_by_sym) < 10:
-            window_start += step_days
             continue
 
         # Compute IC for this test window
@@ -425,11 +413,6 @@ def run_walk_forward(
             f"net={net_long_ret:.3%}  mkt={mkt_ret:.3%}  "
             f"excess={avg_long_ret - mkt_ret:.3%}  turnover={turnover:.1%}  regime={regime}"
         )
-
-        if expanding:
-            expanding_train_end += step_days
-        else:
-            window_start += step_days
 
     return pd.DataFrame(results)
 
@@ -590,9 +573,6 @@ def main():
     logger.info("Downloading fundamentals…")
     fundamentals = download_fundamentals(list(history.keys()))
 
-    logger.info("Downloading analyst data…")
-    analyst_data = download_analyst_snapshot(list(history.keys()))
-
     # Download SPY and VIX
     spy_df = None
     vix_daily = None
@@ -624,7 +604,7 @@ def main():
     results_df = run_walk_forward(
         history=history,
         fundamentals=fundamentals,
-        analyst_data=analyst_data,
+        analyst_data=None,
         vix_daily=vix_daily,
         spy_df=spy_df,
         train_days=train_days,

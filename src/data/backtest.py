@@ -317,32 +317,26 @@ class BacktestEngine:
             logger.debug(f"SPY regime download failed: {e}")
             return None
 
-    # ── ML-based scoring (walk-forward trained) ────────────────────────────────
+    # ── ML-based scoring (single chronological holdout) ────────────────────────────────
 
     def _compute_signals_ml(
         self,
         history: dict[str, pd.DataFrame],
         spy_regime: Optional[pd.Series] = None,
     ) -> list[BacktestSignal]:
-        """Compute signals using a walk-forward trained LightGBM model.
+        """Fit once and rank the final 30% of signal dates cross-sectionally.
 
-        Walk-forward procedure:
-        1. At each rebalancing date, train LightGBM on all data BEFORE that date
-        2. Score all stocks cross-sectionally using the freshly-trained model
-        3. Rank scores via percentile, generate BUY/SELL signals
-
-        This is the most honest backtest mode — no future data leaks,
-        the model is retrained at each step using only past data.
+        Unlike scripts/backtest_ml.py this is a single holdout, not retraining
+        every window. Only labels known before the first test day are eligible.
         """
         import lightgbm as lgb
-        from sklearn.preprocessing import QuantileTransformer
         from scipy.stats import rankdata
 
         # Determine OHLCV-only feature names (exclude enrichment/fundamental)
         _all_feats = None
 
-        # Collect all feature samples for walk-forward training
-        logger.info("Building feature matrix for walk-forward ML backtest...")
+        # Collect all feature samples for the chronological holdout
+        logger.info("Building feature matrix for ML holdout backtest...")
 
         # Pre-compute all features for all stocks at all dates
         # Use smaller step (10 days) for ML mode to get more training samples
@@ -384,24 +378,23 @@ class BacktestEngine:
                 row['symbol'] = sym
                 row['bar_idx'] = idx
                 row['fwd_return'] = fwd
-                # Use date index from the first symbol that has this idx
-                try:
-                    row['date'] = str(history[sym].index[idx])[:10]
-                except Exception:
-                    row['date'] = f"idx_{idx}"
+                # Per-symbol calendars may differ (e.g. trading suspensions).
+                calendar = history[sym].index
+                row['date'] = pd.Timestamp(calendar[idx]).strftime("%Y-%m-%d")
+                row['label_end'] = pd.Timestamp(calendar[idx + self.hold_days]).strftime("%Y-%m-%d")
                 rows.append(row)
 
         full_df = pd.DataFrame(rows).sort_values('date')
         logger.info(f"Total samples: {len(full_df)}")
 
-        # Walk-forward: train on first 70%, apply to last 30%
-        # (Retrain at each step is too slow for 13 stocks — use single split)
-        split_idx = int(len(full_df) * 0.70)
-        train = full_df.iloc[:split_idx]
-        test = full_df.iloc[split_idx:]
+        dates = full_df['date'].unique()
+        cutoff = dates[int(len(dates) * 0.70)]
+        train = full_df[(full_df['date'] < cutoff) & (full_df['label_end'] < cutoff)]
+        test = full_df[full_df['date'] >= cutoff]
+        logger.info("Purged %d overlapping labels before %s", len(full_df) - len(train) - len(test), cutoff)
 
         if len(train) < 100 or len(test) < 20:
-            logger.warning("Insufficient data for walk-forward ML backtest")
+            logger.warning("Insufficient data for ML holdout backtest")
             return []
 
         logger.info(f"Train: {len(train)} samples ({train.date.iloc[0]} to {train.date.iloc[-1]})")
@@ -1246,7 +1239,7 @@ class BacktestEngine:
         summaries: list[BacktestSummary] = []
 
         if mode == "ml":
-            logger.info("Running ML walk-forward backtest...")
+            logger.info("Running ML holdout backtest...")
             all_signals = self._compute_signals_ml(history, spy_regime)
         elif mode == "cross_sectional":
             logger.info("Running cross-sectional factor backtest...")
@@ -1343,14 +1336,14 @@ class BacktestEngine:
         n_sell = sum(1 for s in result.signals if s.signal == "SELL")
 
         print(f"\n{sep}")
-        mode_labels = {"ml": "ML WALK-FORWARD", "cross_sectional": "CROSS-SECTIONAL FACTOR", "per_stock": "PER-STOCK ABSOLUTE"}
+        mode_labels = {"ml": "ML CHRONOLOGICAL HOLDOUT", "cross_sectional": "CROSS-SECTIONAL FACTOR", "per_stock": "PER-STOCK ABSOLUTE"}
         mode_label = mode_labels.get(mode, mode.upper())
         print(f"QUANT SIGNAL BACKTEST RESULTS ({mode_label})")
         print(sep)
         print(f"Universe  : {len(result.universe)} symbols")
         print(f"Period    : {result.start_date} → {result.end_date}")
         if mode == "ml":
-            print(f"Hold days : {result.hold_days}  |  Walk-forward LightGBM (train 70% → test 30%)")
+            print(f"Hold days : {result.hold_days}  |  LightGBM holdout (70/30 by date, overlapping labels purged)")
         elif mode == "cross_sectional":
             print(f"Hold days : {result.hold_days}  |  Ranking: top/bottom quartile (adaptive ICIR weights)")
         else:
@@ -1416,7 +1409,7 @@ class BacktestEngine:
 
         if mode == "ml":
             print(
-                "\nNote: ML model trained walk-forward (train on past, test on future). "
+                "\nNote: ML model fit once, before the holdout period. "
                 "OHLCV features only — no fundamental/enrichment look-ahead."
             )
         elif mode == "cross_sectional":

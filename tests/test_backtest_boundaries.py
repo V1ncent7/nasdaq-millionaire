@@ -70,3 +70,66 @@ class BacktestBoundaries(unittest.TestCase):
         self.assertEqual(len(test), 100)
         self.assertEqual(len(train), 190)
         self.assertLess(train["bar"].max() + 20, test["bar"].min())
+
+    @staticmethod
+    def _replay(frames):
+        model = Mock()
+        model.predict.side_effect = lambda row: [row["ROC_20"].iloc[0]]
+
+        def features(frame, **kwargs):
+            return pd.Series({"ROC_20": frame.Close.iloc[-1]})
+
+        with patch.object(wf, "build_training_dataset", return_value=(range(200), [], [])), \
+                patch.object(wf, "train_model", return_value={"model": model}), \
+                patch.object(alpha_features, "compute_alpha_features", side_effect=features):
+            return wf.run_walk_forward(frames, {}, None, None, None,
+                                       train_days=140, test_days=40, step_days=40, hold_days=20)
+
+    def test_future_tail_cannot_remove_the_top_pick(self):
+        frames = history(180, stocks=13)
+        full = self._replay(frames).iloc[0]
+        # Remove only data strictly later than the prediction and its first ten days.
+        frames["S12"] = frames["S12"].iloc[:151]
+        replay = self._replay(frames)
+        cut = replay.iloc[0]
+        self.assertEqual(full.n_symbols, 13)
+        self.assertEqual(cut.n_symbols, full.n_symbols)
+        self.assertEqual(cut.top_symbols, full.top_symbols)
+        self.assertEqual(cut.top_symbols.split(",")[0], "S12")
+        self.assertEqual(cut.n_priced, 12)
+        self.assertEqual(cut.unpriced_symbols, "S12")
+        self.assertTrue(np.isfinite(full.net_return))
+        self.assertTrue(pd.isna(cut.net_return))
+        self.assertTrue(pd.isna(cut.mkt_return))
+        with self.assertLogs(wf.logger, level="WARNING") as logs:
+            wf.print_summary(replay)
+        self.assertIn("incomplete", " ".join(logs.output))
+
+    def test_missing_exit_quote_does_not_shift_to_a_later_session(self):
+        frames = history(180, stocks=13)
+        frames["S0"] = frames["S0"].drop(frames["S0"].index[160])
+        row = self._replay(frames).iloc[0]
+        self.assertEqual(row.unpriced_symbols, "S0")
+        self.assertTrue(np.isfinite(row.net_return))  # S0 is outside the top 10
+        self.assertTrue(pd.isna(row.excess_return))
+        self.assertTrue(pd.isna(row.ic))
+
+    def test_stale_price_on_decision_day_is_not_a_quote(self):
+        frames = history(180, stocks=13)
+        frames["S12"] = frames["S12"].drop(frames["S12"].index[140])
+        row = self._replay(frames).iloc[0]
+        self.assertEqual(row.n_symbols, 12)
+        self.assertNotIn("S12", row.top_symbols.split(","))
+        self.assertEqual(row.n_priced, 12)
+
+    def test_summary_requires_contiguous_holding_periods_for_annual_metrics(self):
+        rows = self._replay(history(220, stocks=13))
+        self.assertEqual(len(rows), 2)
+        with self.assertLogs(wf.logger, level="INFO") as logs:
+            wf.print_summary(rows)
+        self.assertIn("metrics withheld", " ".join(logs.output))
+        self.assertNotIn("Ann. return:", " ".join(logs.output))
+        rows.loc[1, "pred_date"] = rows.loc[0, "exit_date"]
+        with self.assertLogs(wf.logger, level="INFO") as logs:
+            wf.print_summary(rows)
+        self.assertIn("Ann. return:", " ".join(logs.output))

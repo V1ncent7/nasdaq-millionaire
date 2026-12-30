@@ -31,10 +31,20 @@ class VolcengineLLMConfig(BaseModel):
     max_tokens: int = Field(default=4096, gt=0)
 
 
+class DeepSeekLLMConfig(BaseModel):
+    model: str = "deepseek-v4-pro"
+    max_tokens: int = Field(default=16384, gt=0)
+    base_url: Optional[str] = None
+
+
+LLMProviderName = Literal["claude", "volcengine", "deepseek"]
+
+
 class LLMConfig(BaseModel):
-    provider: Literal["claude", "volcengine"] = "volcengine"
+    provider: LLMProviderName = "volcengine"
     claude: ClaudeLLMConfig = ClaudeLLMConfig()
     volcengine: VolcengineLLMConfig = VolcengineLLMConfig()
+    deepseek: DeepSeekLLMConfig = DeepSeekLLMConfig()
     temperature: float = Field(default=0.3, ge=0.0, le=2.0)
 
 
@@ -97,7 +107,7 @@ class BacktestConfig(BaseModel):
     hold_days: int = Field(default=20, ge=1, le=252)
     buy_threshold: float = Field(default=65.0, ge=50.0, le=100.0)
     sell_threshold: float = Field(default=35.0, ge=0.0, le=50.0)
-    step_days: int = Field(default=5, ge=1, le=20)
+    step_days: int = Field(default=5, ge=1, le=252)
     results_dir: str = "out/backtest"
 
     @model_validator(mode="after")
@@ -136,7 +146,7 @@ class RiskDebateConfig(BaseModel):
 
 class DualLLMConfig(BaseModel):
     enabled: bool = False
-    deep_provider: Literal["claude", "volcengine"] = "volcengine"
+    deep_provider: LLMProviderName = "volcengine"
 
 
 class MemoryConfig(BaseModel):

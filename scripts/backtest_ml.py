@@ -100,9 +100,9 @@ def run_walk_forward(
     For each window:
       1. Build training set from [window_start, train_end]
       2. Train LightGBM regressor
-      3. Predict on [train_end, test_end]
-      4. Simulate top-N long portfolio
-      5. Record IC, returns, and regime metrics
+      3. Rank once at the first test close, before reading forward prices
+      4. Price the frozen top-N at a common exit date where available
+      5. Record coverage, IC, returns, and regime metrics
     """
     if min(train_days, test_days, step_days, hold_days) <= 0:
         raise ValueError("Window sizes, step and hold_days must be positive")
@@ -210,17 +210,9 @@ def run_walk_forward(
         pred_scaler = payload.get("pred_scaler")
 
         # ── Predict on test period ────────────────────────────────────────────
-        test_history = {
-            sym: df[
-                (df.index.strftime("%Y-%m-%d") > train_end_date) &
-                (df.index.strftime("%Y-%m-%d") <= test_end_date)
-            ]
-            for sym, df in history.items()
-        }
-
         # We need features for test dates — use full history up to each test date
         preds_by_sym: dict[str, float] = {}
-        actual_by_sym: dict[str, float] = {}
+        entry_prices: dict[str, float] = {}
 
         from src.data.alpha_features import (
             compute_alpha_features, FEATURE_NAMES,
@@ -245,21 +237,17 @@ def run_walk_forward(
         raw_feats_by_sym: dict[str, pd.Series] = {}
         for sym, df in history.items():
             df_up_to = df[df.index.strftime("%Y-%m-%d") <= pred_date]
-            if len(df_up_to) < 120:
+            if len(df_up_to) < 120 or df_up_to.index[-1].strftime("%Y-%m-%d") != pred_date:
+                continue
+            if pd.isna(df_up_to["Close"].iloc[-1]):
+                continue
+            entry = float(df_up_to["Close"].iloc[-1])
+            if not np.isfinite(entry) or entry <= 0:
                 continue
 
             feats = compute_alpha_features(df_up_to.iloc[-300:], min_bars=120)
             if feats is None:
                 continue
-
-            # Compute actual forward return
-            df_after = df[df.index.strftime("%Y-%m-%d") > pred_date]
-            if len(df_after) < hold_days:
-                continue
-            actual_fwd = float(
-                (df_after["Close"].iloc[hold_days - 1] - df_up_to["Close"].iloc[-1])
-                / df_up_to["Close"].iloc[-1]
-            )
 
             # Inject shared context into features (same as training pipeline)
             feats.update(pred_mkt)
@@ -278,7 +266,7 @@ def run_walk_forward(
             feats["IX_FLOW_x_MOM"]     = feats.get("VMA_5", 0) * feats.get("ROC_20", 0)
 
             raw_feats_by_sym[sym] = feats
-            actual_by_sym[sym] = actual_fwd
+            entry_prices[sym] = entry
 
         # ── Cross-sectional rank features (computed across full universe) ─────
         if raw_feats_by_sym:
@@ -334,17 +322,34 @@ def run_walk_forward(
         if len(preds_by_sym) < 10:
             continue
 
-        # Compute IC for this test window
-        common = sorted(preds_by_sym.keys() & actual_by_sym.keys())
-        preds_arr = np.array([preds_by_sym[s] for s in common])
-        actuals_arr = np.array([actual_by_sym[s] for s in common])
-        period_ic = _ic(preds_arr, actuals_arr)
+        # Freeze the decision before observing ANY future quote. Missing outcomes
+        # must never cause the next-best symbol to take a selected symbol's place.
+        ranked = sorted(preds_by_sym, key=lambda sym: (-preds_by_sym[sym], sym))
+        top_symbols = ranked[:TOP_N]
+        new_holdings = set(top_symbols)
 
-        # Simulate top-N portfolio return with turnover tracking
-        ranked = sorted(common, key=lambda s: preds_by_sym[s], reverse=True)
-        new_holdings = set(ranked[:TOP_N])
-        top_returns = [actual_by_sym[s] for s in ranked[:TOP_N]]
-        avg_long_ret = float(np.mean(top_returns)) if top_returns else 0.0
+        # Use one calendar date for every exit. A suspension must not extend
+        # one symbol's holding period or be silently priced at zero return.
+        exit_idx = train_end_idx + hold_days
+        exit_date = all_dates[exit_idx] if exit_idx < len(all_dates) else None
+        actual_by_sym = dict.fromkeys(ranked, float("nan"))
+        if exit_date is not None:
+            for sym in ranked:
+                frame = history[sym]
+                quotes = frame.loc[frame.index.strftime("%Y-%m-%d") == exit_date, "Close"]
+                if len(quotes) == 1 and pd.notna(quotes.iloc[0]):
+                    price = float(quotes.iloc[0])
+                    if np.isfinite(price) and price >= 0:
+                        actual_by_sym[sym] = price / entry_prices[sym] - 1.0
+
+        missing = [sym for sym in ranked if not np.isfinite(actual_by_sym[sym])]
+        if missing:
+            logger.warning("Incomplete exit quotes on %s for decision %s: %s",
+                           exit_date, pred_date, ", ".join(missing))
+        preds_arr = np.array([preds_by_sym[s] for s in ranked])
+        actuals_arr = np.array([actual_by_sym[s] for s in ranked])
+        period_ic = float("nan") if missing else _ic(preds_arr, actuals_arr)
+        avg_long_ret = float(np.mean([actual_by_sym[s] for s in top_symbols]))
 
         # Turnover calculation
         entered = new_holdings - prev_holdings
@@ -391,7 +396,12 @@ def run_walk_forward(
         results.append({
             "pred_date": pred_date,
             "test_end": test_end_date,
-            "n_symbols": len(common),
+            "n_symbols": len(ranked),
+            "top_symbols": ",".join(top_symbols),
+            "exit_date": exit_date,
+            "hold_days": hold_days,
+            "n_priced": len(ranked) - len(missing),
+            "unpriced_symbols": ",".join(missing),
             "n_train_samples": n_train_samples,
             "ic": round(period_ic, 4),
             "top_n_return": round(avg_long_ret, 4),
@@ -422,6 +432,13 @@ def print_summary(df: pd.DataFrame) -> None:
         logger.info("No backtest results.")
         return
 
+    if "n_priced" in df.columns:
+        incomplete = int((df["n_priced"] < df["n_symbols"]).sum())
+        if incomplete:
+            logger.warning("Summary withheld: %d/%d periods have incomplete exit quotes. "
+                           "Inspect unpriced_symbols in the period results.", incomplete, len(df))
+            return
+
     ic_vals = df["ic"].dropna()
     net_rets = df["net_return"].dropna()
     excess_rets = df["excess_return"].dropna()
@@ -433,11 +450,20 @@ def print_summary(df: pd.DataFrame) -> None:
     logger.info(f"Mean IC:          {ic_vals.mean():.4f}  std={ic_vals.std():.4f}")
     logger.info(f"IC-Sharpe:        {ic_vals.mean() / (ic_vals.std() + 1e-8):.2f}")
     logger.info(f"IC > 0 rate:      {(ic_vals > 0).mean():.1%}")
-    logger.info(f"Mean net return:  {net_rets.mean():.3%}  (per {HOLD_DAYS}d period)")
+    logger.info(f"Mean net return:  {net_rets.mean():.3%}  (per observed period)")
     logger.info(f"Mean excess ret:  {excess_rets.mean():.3%}")
 
-    # Annualized Sharpe (assuming HOLD_DAYS holding period, ~252 trading days)
-    periods_per_year = 252 / HOLD_DAYS
+    # Gapped or overlapping positions do not define a continuous capital path.
+    # Do not assume cash returns or leverage to manufacture annual statistics.
+    contiguous = (
+        len(df) >= 2 and {"hold_days", "exit_date", "pred_date"} <= set(df.columns)
+        and df["hold_days"].nunique() == 1
+        and df["exit_date"].iloc[:-1].tolist() == df["pred_date"].iloc[1:].tolist()
+    )
+    if not contiguous:
+        logger.warning("Annual and path metrics withheld: need consecutive holding periods.")
+        return
+    periods_per_year = 252 / int(df["hold_days"].iloc[0])
     ann_ret = float(net_rets.mean()) * periods_per_year
     ann_std = float(net_rets.std()) * np.sqrt(periods_per_year)
     sharpe = ann_ret / (ann_std + 1e-8)

@@ -263,8 +263,10 @@ def _run_backtest_ml(config: dict, symbols: list[str]) -> None:
 
 def _run_backtest_heuristic(config: dict, symbols: list[str]) -> None:
     """Run walk-forward heuristic threshold calibration."""
-    from scripts.walk_forward import run_walk_forward as run_wf_heuristic
-    run_wf_heuristic(symbols, config)
+    from scripts.walk_forward import WalkForwardEngine
+
+    hold_days = config.get("backtest", {}).get("hold_days", 20)
+    WalkForwardEngine(hold_days=hold_days).run(symbols)
 
 
 def run_reflect(config: dict, reflect_arg: str):

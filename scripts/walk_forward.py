@@ -76,6 +76,10 @@ class WalkForwardResult:
     summary: str = ""
 
 
+def _format_metric(value: Optional[float]) -> str:
+    return "N/A" if value is None else str(value)
+
+
 def _date_add_months(dt: datetime, months: int) -> datetime:
     month = dt.month - 1 + months
     year = dt.year + month // 12
@@ -306,6 +310,10 @@ class WalkForwardEngine:
 
     def run(self, symbols: list[str]) -> WalkForwardResult:
         """Execute walk-forward analysis for the given symbols."""
+        logger.info(
+            "Heuristic backtest: train=%dmo test=%dmo step=%dmo hold=%d trading days",
+            self.train_months, self.test_months, self.step_months, self.hold_days,
+        )
         # Lookback = train + test + a full extra train window for warm-up
         lookback_years = (self.train_months + self.test_months * 3) / 12.0 + 1.0
         history = _download_history(symbols, lookback_years=lookback_years)
@@ -436,10 +444,10 @@ class WalkForwardEngine:
         summary_lines = [
             f"Walk-Forward: {len(valid)} valid folds | "
             f"Avg OOS Accuracy={mean_acc:.1f}% | "
-            f"Sharpe={mean_sharpe or 'N/A'} | "
-            f"IC={mean_ic or 'N/A'} | "
-            f"Stability={stability or 'N/A'} | "
-            f"OOS/IS ratio={overfitting_ratio or 'N/A'}",
+            f"Sharpe={_format_metric(mean_sharpe)} | "
+            f"IC={_format_metric(mean_ic)} | "
+            f"Stability={_format_metric(stability)} | "
+            f"OOS/IS ratio={_format_metric(overfitting_ratio)}",
         ]
         if overfitting_ratio is not None and overfitting_ratio < 0.85:
             summary_lines.append(
@@ -464,9 +472,9 @@ class WalkForwardEngine:
         print(sep)
         for f in result.folds:
             status = (
-                f"OOS: {f.oos_accuracy_pct:.1f}%  Sharpe={f.oos_sharpe or 'N/A'}  "
-                f"IC={f.oos_ic or 'N/A'}  n={f.oos_n_signals}"
-                if f.oos_accuracy_pct else "SKIPPED (insufficient data)"
+                f"OOS: {f.oos_accuracy_pct:.1f}%  Sharpe={_format_metric(f.oos_sharpe)}  "
+                f"IC={_format_metric(f.oos_ic)}  n={f.oos_n_signals}"
+                if f.oos_accuracy_pct is not None else "SKIPPED (insufficient data)"
             )
             print(
                 f"Fold {f.fold_idx}: [{f.test_start}→{f.test_end}] "
@@ -492,7 +500,7 @@ def main() -> None:
     if not symbols:
         from src.config import load_and_validate_config
         cfg = load_and_validate_config(str(PROJECT_ROOT / "config" / "settings.yaml"))
-        symbols = [w.symbol for w in cfg.watchlist]
+        symbols = [item["symbol"] for item in cfg["watchlist"]]
         logger.info(f"Using watchlist: {symbols}")
 
     engine = WalkForwardEngine(
